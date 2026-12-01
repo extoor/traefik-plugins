@@ -5,7 +5,7 @@ Official [Traefik](https://hub.docker.com/_/traefik) image with plugin sources b
 plugins.traefik.io at startup. A failed download there disables all plugins on that pod and
 breaks every route that uses a plugin middleware.
 
-Image: `ghcr.io/extoor/traefik-plugins:<traefik-version>-plugins.<n>` (linux/amd64, linux/arm64),
+Image: `ghcr.io/extoor/traefik-plugins:<traefik-version>-p<n>` (`<n>`: build number for that Traefik version) (linux/amd64, linux/arm64),
 built by [GitHub Actions](.github/workflows/image.yml).
 
 | Plugin | Module | Version |
@@ -21,7 +21,7 @@ built by [GitHub Actions](.github/workflows/image.yml).
 image:
   registry: ghcr.io
   repository: extoor/traefik-plugins
-  tag: v3.8.0-plugins.1
+  tag: v3.8.0-p1
 additionalArguments:
   - --experimental.localPlugins.crowdsec-bouncer.moduleName=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
   - --experimental.localPlugins.geoblock.moduleName=github.com/PascalMinder/geoblock
@@ -34,5 +34,5 @@ The plugin name in `--experimental.localPlugins.<name>` must match the key in Mi
 ## Update a plugin or Traefik
 
 1. Change the tag in [plugins.txt](plugins.txt) or `TRAEFIK_VERSION` in the [Dockerfile](Dockerfile).
-2. Push to `main`, then tag a release: `git tag v3.8.0-plugins.2 && git push --tags`.
+2. Push to `main`, then tag a release: `git tag v3.8.0-p2 && git push --tags`.
 3. Set the new tag in the Helm values and upgrade.

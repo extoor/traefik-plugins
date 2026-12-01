@@ -1,6 +1,6 @@
 # Traefik image with plugins baked in as local plugins (Dockerfile, plugins.txt),
 # linux/amd64 + linux/arm64, in GHCR: ghcr.io/<owner>/<repo>
-# A version tag (v3.8.0-plugins.1) publishes that tag; main publishes sha-… and latest;
+# A version tag (v3.8.0-p1) publishes that tag; main publishes sha-… and latest;
 # pull requests only build.
 name: image
 
