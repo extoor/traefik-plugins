@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: ['**.md']   # docs only: no image build (tag pushes are not filtered)
+    paths: [Dockerfile, plugins.txt, fetch-plugins.sh, .github/workflows/image.yml]   # build inputs only: a docs-only push builds nothing (tags always build)
   pull_request:
   workflow_dispatch:
 
