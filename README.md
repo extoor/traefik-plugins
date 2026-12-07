@@ -1,5 +1,7 @@
 # traefik-plugins
 
+**English** | [Українська](README.uk.md) | [Русский](README.ru.md)
+
 Official [Traefik](https://hub.docker.com/_/traefik) image with plugin sources baked in as
 [local plugins](https://doc.traefik.io/traefik/plugins/), so Traefik never downloads them from
 plugins.traefik.io at startup. A failed download there disables all plugins on that pod and
