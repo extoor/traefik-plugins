@@ -23,7 +23,7 @@ plugins.traefik.io при запуске. Неудачная загрузка о
 image:
   registry: ghcr.io
   repository: extoor/traefik-plugins
-  tag: v3.8.0-p1
+  tag: v3.8.1-p1
 additionalArguments:
   - --experimental.localPlugins.crowdsec-bouncer.moduleName=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
   - --experimental.localPlugins.geoblock.moduleName=github.com/PascalMinder/geoblock
@@ -35,6 +35,11 @@ additionalArguments:
 
 ## Обновить плагин или Traefik
 
-1. Поменяйте тег в [plugins.txt](plugins.txt) или `TRAEFIK_VERSION` в [Dockerfile](Dockerfile).
-2. Запушьте в `main`, затем поставьте тег релиза: `git tag v3.8.0-p2 && git push --tags`.
+1. Поменяйте тег в [plugins.txt](plugins.txt) или тег в `FROM` в [Dockerfile](Dockerfile).
+2. Запушьте в `main`, затем поставьте тег релиза: `git tag v3.8.1-p2 && git push --tags`.
 3. Укажите новый тег в values Helm и обновите релиз.
+
+Новые версии находятся автоматически: Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) открывает
+pull request'ы для базового образа Traefik и actions; еженедельный workflow `plugins` запускает
+[check-plugins.sh](check-plugins.sh) и становится красным, если у плагина из `plugins.txt` вышел новый релиз
+(`./check-plugins.sh` локально делает ту же проверку).

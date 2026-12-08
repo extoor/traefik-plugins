@@ -23,7 +23,7 @@ built by [GitHub Actions](.github/workflows/image.yml).
 image:
   registry: ghcr.io
   repository: extoor/traefik-plugins
-  tag: v3.8.0-p1
+  tag: v3.8.1-p1
 additionalArguments:
   - --experimental.localPlugins.crowdsec-bouncer.moduleName=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
   - --experimental.localPlugins.geoblock.moduleName=github.com/PascalMinder/geoblock
@@ -35,6 +35,11 @@ The plugin name in `--experimental.localPlugins.<name>` must match the key in Mi
 
 ## Update a plugin or Traefik
 
-1. Change the tag in [plugins.txt](plugins.txt) or `TRAEFIK_VERSION` in the [Dockerfile](Dockerfile).
-2. Push to `main`, then tag a release: `git tag v3.8.0-p2 && git push --tags`.
+1. Change the tag in [plugins.txt](plugins.txt) or the tag of `FROM` in the [Dockerfile](Dockerfile).
+2. Push to `main`, then tag a release: `git tag v3.8.1-p2 && git push --tags`.
 3. Set the new tag in the Helm values and upgrade.
+
+New versions are found automatically: Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens
+pull requests for the Traefik base image and the actions; the weekly `plugins` workflow runs
+[check-plugins.sh](check-plugins.sh) and turns red when a plugin in `plugins.txt` has a newer release
+(`./check-plugins.sh` locally does the same check).
