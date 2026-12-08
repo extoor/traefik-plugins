@@ -25,9 +25,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Fetch plugin sources (plugins.txt)
         run: ./fetch-plugins.sh
-      - name: Traefik version (Dockerfile ARG)
+      - name: Traefik version (Dockerfile FROM)
         id: traefik
-        run: echo "version=$(sed -n 's/^ARG TRAEFIK_VERSION=//p' Dockerfile)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(sed -n 's/^FROM docker.io\/library\/traefik://p' Dockerfile)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'

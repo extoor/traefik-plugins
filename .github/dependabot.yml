@@ -1,0 +1,11 @@
+# Traefik base image (Dockerfile FROM) and the GitHub Actions; the plugins are checked by .github/workflows/plugins.yml
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

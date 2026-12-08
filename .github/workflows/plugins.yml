@@ -1,0 +1,24 @@
+# Weekly check that the plugin tags in plugins.txt are the newest releases (check-plugins.sh).
+# A red run means a plugin has a new release: read its notes, bump plugins.txt, tag a new image.
+# The Traefik base image and the actions are watched by Dependabot (.github/dependabot.yml).
+name: plugins
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  push:
+    branches: [main]
+    paths: [plugins.txt, check-plugins.sh, .github/workflows/plugins.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Plugin versions
+        run: ./check-plugins.sh
