@@ -1,5 +1,5 @@
 # name                module                                                tag
-crowdsec-bouncer      github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin  v1.8.2
+crowdsec-bouncer      github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin  v1.8.3
 geoblock              github.com/PascalMinder/geoblock                         v0.3.8
 traefikgeoip2         github.com/traefik-plugins/traefikgeoip2                 v0.22.0
-traefik-oidc-auth     github.com/sevensolutions/traefik-oidc-auth              v0.24.0
+traefik-oidc-auth     github.com/sevensolutions/traefik-oidc-auth              v0.25.0
