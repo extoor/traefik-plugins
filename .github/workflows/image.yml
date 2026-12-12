@@ -1,7 +1,8 @@
 # Traefik image with plugins baked in as local plugins (Dockerfile, plugins.txt),
 # linux/amd64 + linux/arm64, in GHCR: ghcr.io/<owner>/<repo>
 # A version tag (v3.8.0-p1) publishes that tag; main publishes sha-… and latest;
-# pull requests only build.
+# pull requests only build and test. Every build is first built for linux/amd64, scanned with trivy (any HIGH or
+# CRITICAL finding fails the job, nothing is pushed) and started once to check that Traefik loads every plugin.
 name: image
 
 on:
@@ -22,23 +23,54 @@ jobs:
       contents: read
       packages: write        # push to GHCR with the workflow's own token
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch plugin sources (plugins.txt)
         run: ./fetch-plugins.sh
       - name: Traefik version (Dockerfile FROM)
         id: traefik
-        run: echo "version=$(sed -n 's/^FROM docker.io\/library\/traefik://p' Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v4
+        run: echo "version=$(sed -n 's/^FROM docker.io\/library\/traefik:\([^@]*\).*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # 1. test build for linux/amd64, loaded into the runner's Docker
+      - name: Test build (linux/amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          pull: true
+          load: true
+          tags: traefik-plugins:scan
+      - name: trivy (HIGH, CRITICAL, fixed or not)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            image --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret --no-progress traefik-plugins:scan
+      - name: Traefik loads every plugin of plugins.txt
+        run: |
+          args=()
+          while read -r name module _; do
+            args+=("--experimental.localPlugins.$name.moduleName=$module")
+          done < <(grep -vE '^[[:space:]]*(#|$)' plugins.txt)
+          docker run -d --name traefik-test --read-only --cap-drop ALL --security-opt no-new-privileges \
+            traefik-plugins:scan --log.level=INFO "${args[@]}"
+          for _ in $(seq 1 60); do
+            docker logs traefik-test 2>&1 | grep -qE 'Plugins loaded|Plugins are disabled' && break; sleep 1
+          done
+          docker logs traefik-test 2>&1 | tail -n 20
+          docker logs traefik-test 2>&1 | grep -q 'Plugins are disabled' && exit 1
+          docker logs traefik-test 2>&1 | grep -q 'Plugins loaded'
+          docker rm -f traefik-test
+
+      # 2. the real build, both architectures, pushed except for pull requests
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Tags
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -48,7 +80,7 @@ jobs:
           labels: |
             org.opencontainers.image.title=traefik-plugins
             org.opencontainers.image.description=Traefik ${{ steps.traefik.outputs.version }} with local plugins
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
