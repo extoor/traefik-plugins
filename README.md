@@ -2,6 +2,13 @@
 
 **English** | [Українська](README.uk.md) | [Русский](README.ru.md)
 
+<p>
+  <a href="https://github.com/extoor/traefik-plugins/actions/workflows/image.yml?query=branch%3Amain"><img src="https://github.com/extoor/traefik-plugins/actions/workflows/image.yml/badge.svg?branch=main" alt="Image"></a>
+  <a href="https://github.com/extoor/traefik-plugins/actions/workflows/scan.yml"><img src="https://github.com/extoor/traefik-plugins/actions/workflows/scan.yml/badge.svg" alt="Image scan (trivy)"></a>
+  <a href="https://github.com/extoor/traefik-plugins/actions/workflows/plugins.yml"><img src="https://github.com/extoor/traefik-plugins/actions/workflows/plugins.yml/badge.svg" alt="Plugin updates"></a>
+  <a href="https://github.com/extoor/traefik-plugins/tags"><img src="https://img.shields.io/github/v/tag/extoor/traefik-plugins?sort=semver&label=image" alt="Image tag"></a>
+</p>
+
 Official [Traefik](https://hub.docker.com/_/traefik) image with plugin sources baked in as
 [local plugins](https://doc.traefik.io/traefik/plugins/), so Traefik never downloads them from
 plugins.traefik.io at startup. A failed download there disables all plugins on that pod and
@@ -66,13 +73,24 @@ services:
 Every build is scanned with trivy (any HIGH or CRITICAL finding fails it, nothing is pushed) and started once to
 check that Traefik loads every plugin of `plugins.txt`.
 
-## Update a plugin or Traefik
+## Automatic updates
 
-1. Change the tag in [plugins.txt](plugins.txt) or the tag of `FROM` in the [Dockerfile](Dockerfile).
-2. Push to `main`, then tag a release: `git tag v3.8.2-p2 && git push --tags`.
+- **Plugins**: every Monday [plugins.yml](.github/workflows/plugins.yml) runs `./check-plugins.sh --update`. A safe
+  update (same major version; for 0.x patch releases only, since a 0.x minor release may change the settings) is
+  committed to the branch `auto/plugins`, tested, fast-forwarded into `main` and released. Other updates stay as they
+  are, and the `pending` job turns the run red until a person bumps [plugins.txt](plugins.txt) after reading the
+  release notes.
+- **Traefik and the actions**: Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens pull requests;
+  [image.yml](.github/workflows/image.yml) tests them and merges every update that is not a major one.
+- **Test** ([test.yml](.github/workflows/test.yml)), before anything is published: a linux/amd64 build, trivy (any
+  HIGH or CRITICAL finding fails), and Traefik started read-only with every plugin, which must log `Plugins loaded`.
+- **Release**: a push to `main` that changes `Dockerfile`, `plugins.txt` or `fetch-plugins.sh` publishes the next tag
+  `v<traefik>-p<n>` (image and git tag) besides `sha-…` and `latest`.
+- **Scan**: [scan.yml](.github/workflows/scan.yml) scans `latest` daily with trivy (Security tab, red badge on HIGH or
+  CRITICAL), so a CVE published after the build is seen without a push.
+
+## Update by hand
+
+1. Change the tag in [plugins.txt](plugins.txt) or the tag and digest of `FROM` in the [Dockerfile](Dockerfile).
+2. Push to `main`: the next tag `v<traefik>-p<n>` is released automatically (or tag one by hand: `git tag v3.8.2-p2 && git push --tags`).
 3. Set the new tag in the Helm values and upgrade.
-
-New versions are found automatically: Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens
-pull requests for the Traefik base image and the actions; the weekly `plugins` workflow runs
-[check-plugins.sh](check-plugins.sh) and turns red when a plugin in `plugins.txt` has a newer release
-(`./check-plugins.sh` locally does the same check).

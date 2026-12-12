@@ -2,6 +2,13 @@
 
 [English](README.md) | [Українська](README.uk.md) | **Русский**
 
+<p>
+  <a href="https://github.com/extoor/traefik-plugins/actions/workflows/image.yml?query=branch%3Amain"><img src="https://github.com/extoor/traefik-plugins/actions/workflows/image.yml/badge.svg?branch=main" alt="Image"></a>
+  <a href="https://github.com/extoor/traefik-plugins/actions/workflows/scan.yml"><img src="https://github.com/extoor/traefik-plugins/actions/workflows/scan.yml/badge.svg" alt="Image scan (trivy)"></a>
+  <a href="https://github.com/extoor/traefik-plugins/actions/workflows/plugins.yml"><img src="https://github.com/extoor/traefik-plugins/actions/workflows/plugins.yml/badge.svg" alt="Plugin updates"></a>
+  <a href="https://github.com/extoor/traefik-plugins/tags"><img src="https://img.shields.io/github/v/tag/extoor/traefik-plugins?sort=semver&label=image" alt="Image tag"></a>
+</p>
+
 Официальный образ [Traefik](https://hub.docker.com/_/traefik) с исходниками плагинов, встроенными как
 [локальные плагины](https://doc.traefik.io/traefik/plugins/), так что Traefik никогда не скачивает их с
 plugins.traefik.io при запуске. Неудачная загрузка оттуда отключает все плагины на этом поде и
@@ -66,13 +73,25 @@ services:
 Каждая сборка проверяется trivy (любая находка HIGH или CRITICAL останавливает её, ничего не публикуется) и
 запускается один раз, чтобы проверить, что Traefik загружает все плагины из `plugins.txt`.
 
-## Обновить плагин или Traefik
+## Автоматические обновления
 
-1. Поменяйте тег в [plugins.txt](plugins.txt) или тег в `FROM` в [Dockerfile](Dockerfile).
-2. Запушьте в `main`, затем поставьте тег релиза: `git tag v3.8.2-p2 && git push --tags`.
+- **Плагины**: по понедельникам [plugins.yml](.github/workflows/plugins.yml) запускает `./check-plugins.sh --update`.
+  Безопасное обновление (та же мажорная версия; для 0.x только patch-релизы, потому что минорный релиз 0.x может
+  поменять настройки) коммитится в ветку `auto/plugins`, проверяется, переносится в `main` (fast-forward) и
+  публикуется. Остальные обновления остаются как есть, а job `pending` делает запуск красным, пока человек не
+  обновит [plugins.txt](plugins.txt), прочитав release notes.
+- **Traefik и actions**: Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) открывает pull request'ы;
+  [image.yml](.github/workflows/image.yml) проверяет их и сливает каждое обновление, кроме мажорных.
+- **Проверка** ([test.yml](.github/workflows/test.yml)) перед любой публикацией: сборка linux/amd64, trivy (любая
+  находка HIGH или CRITICAL — ошибка) и запуск Traefik только для чтения со всеми плагинами, который должен записать
+  в лог `Plugins loaded`.
+- **Релиз**: push в `main`, меняющий `Dockerfile`, `plugins.txt` или `fetch-plugins.sh`, публикует следующий тег
+  `v<traefik>-p<n>` (образ и git-тег) рядом с `sha-…` и `latest`.
+- **Сканирование**: [scan.yml](.github/workflows/scan.yml) каждый день проверяет `latest` через trivy (вкладка
+  Security, красный значок при HIGH или CRITICAL), так что CVE, опубликованная после сборки, видна и без push.
+
+## Обновить вручную
+
+1. Поменяйте тег в [plugins.txt](plugins.txt) или тег и digest в `FROM` в [Dockerfile](Dockerfile).
+2. Запушьте в `main`: следующий тег `v<traefik>-p<n>` публикуется автоматически (или поставьте тег вручную: `git tag v3.8.2-p2 && git push --tags`).
 3. Укажите новый тег в values Helm и обновите релиз.
-
-Новые версии находятся автоматически: Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) открывает
-pull request'ы для базового образа Traefik и actions; еженедельный workflow `plugins` запускает
-[check-plugins.sh](check-plugins.sh) и становится красным, если у плагина из `plugins.txt` вышел новый релиз
-(`./check-plugins.sh` локально делает ту же проверку).
