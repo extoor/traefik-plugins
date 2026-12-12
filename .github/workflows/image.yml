@@ -1,68 +1,95 @@
 # Traefik image with plugins baked in as local plugins (Dockerfile, plugins.txt),
 # linux/amd64 + linux/arm64, in GHCR: ghcr.io/<owner>/<repo>
-# A version tag (v3.8.0-p1) publishes that tag; main publishes sha-… and latest;
-# pull requests only build and test. Every build is first built for linux/amd64, scanned with trivy (any HIGH or
-# CRITICAL finding fails the job, nothing is pushed) and started once to check that Traefik loads every plugin.
+#
+# Every run first calls test.yml (amd64 build, trivy gate on HIGH / CRITICAL, Traefik must load every plugin).
+# - pull requests: test only. A Dependabot pull request that is not a major update is merged once the test is green,
+#   then this workflow is started on main (a merge made with the workflow token starts no workflow by itself).
+# - main (push or workflow_dispatch): publishes sha-… and latest; when Dockerfile, plugins.txt or fetch-plugins.sh
+#   changed since the last release tag, also the next release tag v<traefik>-p<n> (image tag and git tag).
+# - a version tag pushed by hand (v3.8.2-p1): publishes that tag.
 name: image
 
 on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: [Dockerfile, plugins.txt, fetch-plugins.sh, .github/workflows/image.yml]   # build inputs only: a docs-only push builds nothing (tags always build)
+    # build inputs only: a docs-only push builds nothing (tags always build)
+    paths: [Dockerfile, plugins.txt, fetch-plugins.sh, .github/workflows/image.yml, .github/workflows/test.yml]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  automerge:
+    needs: test
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write        # merge the pull request
+      pull-requests: write
+      actions: write         # start this workflow on main
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Major update — left for a person
+        if: steps.meta.outputs.update-type == 'version-update:semver-major'
+        run: echo "::notice title=major update::${{ steps.meta.outputs.dependency-names }} is a major update, merge it by hand after reading the release notes"
+      - name: Merge and publish
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr merge --squash --delete-branch "$PR_URL"
+          gh workflow run image.yml --repo "$REPO" --ref main
+
+  publish:
+    needs: test
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # push the release git tag
       packages: write        # push to GHCR with the workflow's own token
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0     # tags and history: the next release number
       - name: Fetch plugin sources (plugins.txt)
         run: ./fetch-plugins.sh
-      - name: Traefik version (Dockerfile FROM)
-        id: traefik
-        run: echo "version=$(sed -n 's/^FROM docker.io\/library\/traefik:\([^@]*\).*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
+      - name: Traefik version (Dockerfile FROM) and release tag
+        id: release
+        run: |
+          set -euo pipefail
+          traefik=$(sed -n 's/^FROM docker.io\/library\/traefik:\([^@]*\).*/\1/p' Dockerfile)
+          [[ "$traefik" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad Traefik version '$traefik'"; exit 1; }
+          tag='' create=false
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag=$GITHUB_REF_NAME
+          else
+            last=$(git describe --tags --abbrev=0 --match 'v*-p*' 2>/dev/null || true)
+            if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- Dockerfile plugins.txt fetch-plugins.sh; then
+              n=$(git tag -l "$traefik-p*" | while read -r t; do echo "${t#"$traefik"-p}"; done \
+                | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
+              tag="$traefik-p$(( ${n:-0} + 1 ))" create=true
+            fi
+          fi
+          [ -z "$tag" ] || [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-p[0-9]+$ ]] || { echo "bad tag '$tag'"; exit 1; }
+          echo "Traefik $traefik, release tag '${tag:-none}', new: $create"
+          { echo "traefik=$traefik"; echo "tag=$tag"; echo "create=$create"; } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # 1. test build for linux/amd64, loaded into the runner's Docker
-      - name: Test build (linux/amd64)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
-          pull: true
-          load: true
-          tags: traefik-plugins:scan
-      - name: trivy (HIGH, CRITICAL, fixed or not)
-        run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
-            aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
-            image --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret --no-progress traefik-plugins:scan
-      - name: Traefik loads every plugin of plugins.txt
-        run: |
-          args=()
-          while read -r name module _; do
-            args+=("--experimental.localPlugins.$name.moduleName=$module")
-          done < <(grep -vE '^[[:space:]]*(#|$)' plugins.txt)
-          docker run -d --name traefik-test --read-only --cap-drop ALL --security-opt no-new-privileges \
-            traefik-plugins:scan --log.level=INFO "${args[@]}"
-          for _ in $(seq 1 60); do
-            docker logs traefik-test 2>&1 | grep -qE 'Plugins loaded|Plugins are disabled' && break; sleep 1
-          done
-          docker logs traefik-test 2>&1 | tail -n 20
-          docker logs traefik-test 2>&1 | grep -q 'Plugins are disabled' && exit 1
-          docker logs traefik-test 2>&1 | grep -q 'Plugins loaded'
-          docker rm -f traefik-test
-
-      # 2. the real build, both architectures, pushed except for pull requests
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -74,19 +101,26 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=ref,event=tag
+            type=raw,value=${{ steps.release.outputs.tag }},enable=${{ steps.release.outputs.tag != '' }}
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
           labels: |
             org.opencontainers.image.title=traefik-plugins
-            org.opencontainers.image.description=Traefik ${{ steps.traefik.outputs.version }} with local plugins
+            org.opencontainers.image.description=Traefik ${{ steps.release.outputs.traefik }} with local plugins
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           pull: true
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max
           sbom: true
+      - name: Release git tag
+        if: steps.release.outputs.create == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"

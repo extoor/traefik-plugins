@@ -1,24 +1,91 @@
-# Weekly check that the plugin tags in plugins.txt are the newest releases (check-plugins.sh).
-# A red run means a plugin has a new release: read its notes, bump plugins.txt, tag a new image.
-# The Traefik base image and the actions are watched by Dependabot (.github/dependabot.yml).
+# Weekly plugin updates (check-plugins.sh --update): a safe update (same major version; for 0.x patch releases only)
+# is committed to the branch auto/plugins, tested with test.yml (trivy, Traefik loads every plugin), fast-forwarded
+# into main and released by image.yml. Updates that are not safe are only reported: the "pending" job turns red until
+# a person bumps plugins.txt after reading the release notes. The Traefik base image and the actions are updated by
+# Dependabot (.github/dependabot.yml) and merged by image.yml.
 name: plugins
 
 on:
   schedule:
-    - cron: '17 6 * * 1'
-  push:
-    branches: [main]
-    paths: [plugins.txt, check-plugins.sh, .github/workflows/plugins.yml]
+    - cron: '17 6 * * 1'   # Mondays 06:17 UTC
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: plugins
+  cancel-in-progress: false
+
 jobs:
-  check:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # push the branch auto/plugins
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Safe plugin updates
+        id: update
+        env:
+          UPDATES_FILE: ${{ runner.temp }}/updates.txt
+        run: |
+          ./check-plugins.sh --update
+          if git diff --quiet -- plugins.txt; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c auto/plugins
+          git commit -q -F - plugins.txt <<EOF
+          build(plugins): $(paste -sd ',' "$UPDATES_FILE" | sed 's/,/, /g')
+
+          Safe updates found by check-plugins.sh --update (weekly plugins workflow).
+          EOF
+          git push --force origin auto/plugins
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: auto/plugins
+
+  merge:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # fast-forward main, delete the branch
+      actions: write         # start image.yml on main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Fast-forward main and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          git fetch -q origin auto/plugins
+          git merge-base --is-ancestor origin/main origin/auto/plugins \
+            || { echo "main moved since the update: the next run starts again"; exit 1; }
+          git push origin origin/auto/plugins:refs/heads/main
+          git push origin --delete auto/plugins
+          gh workflow run image.yml --repo "$REPO" --ref main
+
+  pending:
+    needs: update
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Plugin versions
-        run: ./check-plugins.sh
+        with:
+          persist-credentials: false
+      - name: Updates that need a person
+        run: |
+          ./check-plugins.sh --update | tee "$RUNNER_TEMP/report.txt"
+          ! grep -q '^MANUAL' "$RUNNER_TEMP/report.txt"

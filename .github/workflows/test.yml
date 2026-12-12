@@ -1,0 +1,57 @@
+# Reusable test of the image (called by image.yml and plugins.yml): build for linux/amd64 into the runner's Docker,
+# scan it with trivy (any HIGH or CRITICAL finding fails), start Traefik read-only with every plugin of plugins.txt
+# and fail unless it logs "Plugins loaded". Nothing is pushed here.
+name: test
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Branch, tag or SHA to test; empty: the commit of the calling run"
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Fetch plugin sources (plugins.txt)
+        run: ./fetch-plugins.sh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Test build (linux/amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          pull: true
+          load: true
+          tags: traefik-plugins:scan
+      - name: trivy (HIGH, CRITICAL, fixed or not)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            image --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret --no-progress traefik-plugins:scan
+      - name: Traefik loads every plugin of plugins.txt
+        run: |
+          args=()
+          while read -r name module _; do
+            args+=("--experimental.localPlugins.$name.moduleName=$module")
+          done < <(grep -vE '^[[:space:]]*(#|$)' plugins.txt)
+          docker run -d --name traefik-test --read-only --cap-drop ALL --security-opt no-new-privileges \
+            traefik-plugins:scan --log.level=INFO --global.checkNewVersion=false --global.sendAnonymousUsage=false \
+            "${args[@]}"
+          for _ in $(seq 1 60); do
+            docker logs traefik-test 2>&1 | grep -qE 'Plugins loaded|Plugins are disabled' && break; sleep 1
+          done
+          docker logs traefik-test 2>&1 | tail -n 20
+          docker logs traefik-test 2>&1 | grep -q 'Plugins are disabled' && exit 1
+          docker logs traefik-test 2>&1 | grep -q 'Plugins loaded'
+          docker rm -f traefik-test
