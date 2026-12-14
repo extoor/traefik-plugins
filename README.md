@@ -14,7 +14,7 @@ Official [Traefik](https://hub.docker.com/_/traefik) image with plugin sources b
 plugins.traefik.io at startup. A failed download there disables all plugins on that pod and
 breaks every route that uses a plugin middleware.
 
-Image: `ghcr.io/extoor/traefik-plugins:<traefik-version>-p<n>` (`<n>`: build number for that Traefik version) (linux/amd64, linux/arm64),
+Image: `ghcr.io/extoor/traefik-plugins:<traefik-version>-p<n>` (`<n>`: build number for that Traefik version) (linux/amd64, linux/arm64, linux/arm/v6 — also for ARMv7),
 built by [GitHub Actions](.github/workflows/image.yml).
 
 | Plugin | Module | Version |

@@ -14,7 +14,7 @@
 plugins.traefik.io при запуске. Неудачная загрузка оттуда отключает все плагины на этом поде и
 ломает каждый маршрут, который использует middleware с плагином.
 
-Образ: `ghcr.io/extoor/traefik-plugins:<версия-traefik>-p<n>` (`<n>`: номер сборки для этой версии Traefik) (linux/amd64, linux/arm64),
+Образ: `ghcr.io/extoor/traefik-plugins:<версия-traefik>-p<n>` (`<n>`: номер сборки для этой версии Traefik) (linux/amd64, linux/arm64, linux/arm/v6 — подходит и для ARMv7),
 собирается [GitHub Actions](.github/workflows/image.yml).
 
 | Плагин | Модуль | Версия |
