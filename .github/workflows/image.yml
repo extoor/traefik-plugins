@@ -58,7 +58,7 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write        # push the release git tag
       packages: write        # push to GHCR with the workflow's own token
