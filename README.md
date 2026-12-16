@@ -24,6 +24,15 @@ built by [GitHub Actions](.github/workflows/image.yml).
 | traefikgeoip2 | github.com/traefik-plugins/traefikgeoip2 | v0.22.0 |
 | traefik-oidc-auth | github.com/sevensolutions/traefik-oidc-auth | v0.25.1 |
 
+### Own Traefik binary (temporary)
+
+Since v3.8.2-p3 the `traefik` binary is built here from the official release source (`traefik-v3.8.2.src.tar.gz`,
+pinned by checksum, web UI included) with `golang.org/x/net` raised to v0.65.0: Traefik v3.8.2 ships v0.63.0 with
+CVE-2026-97044 and CVE-2026-97047 (HIGH, fixed in v0.64.0). Same version, codename and build flags as the release;
+cross-compiled, no emulation. The rest of the image is the official one. The stage `traefik` in the
+[Dockerfile](Dockerfile) is removed as soon as a Traefik release ships the fixed module; until then a Dependabot bump
+of `FROM` fails the test on purpose, so the source stage is updated (or dropped) together with it.
+
 ## Use with the Traefik Helm chart
 
 ```yaml
