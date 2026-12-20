@@ -35,6 +35,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 # Traefik version: the tag below, pinned by digest (literal tag + digest, so Dependabot can propose updates)
 FROM docker.io/library/traefik:v3.8.2@sha256:72627d0bb6cf903d5bf83bc5c7ed623172b1d1abc3dd750cc00fb8f6890fe531
+# Alpine packages of the base image upgraded (fixes that came out after the upstream image was built, e.g. busybox)
+RUN apk upgrade --no-cache
 COPY --from=traefik /out/traefik /usr/local/bin/traefik
 # Traefik looks for ./plugins-local relative to its working directory
 WORKDIR /
