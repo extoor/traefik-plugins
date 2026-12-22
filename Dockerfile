@@ -8,7 +8,7 @@
 # fixed module. TRAEFIK_SRC_VERSION must match the tag of the final FROM (checked by test.yml).
 
 # Go of the Traefik release (.go-version), literal tag + digest so Dependabot can propose updates
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS traefik
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS traefik
 ARG TRAEFIK_SRC_VERSION=v3.8.2
 # CODENAME of the Traefik release workflow (.github/workflows/release.yaml of that tag)
 ARG TRAEFIK_CODENAME=salers
